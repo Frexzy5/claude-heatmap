@@ -155,18 +155,24 @@ export function modelChart(t: Strings, stats: Stats, from: string, series: { nam
   // Fewer than seven bars keep the width seven would have.
   const slot = (WIDTH - left) / bars.length
   const width = Math.min(slot, (WIDTH - left) / 7) / 1.3
+  const radius = Math.min(3, width / 3)
   const stacks: string[] = []
   const tips: string[] = []
   bars.forEach((bar, i) => {
     const x = left + slot * i + (slot - width) / 2
     let y = top + tall
+    const parts: string[] = []
     bar.parts.forEach((part, s) => {
       const h = (part.tokens / (steps * step)) * tall
       if (h < 0.05) return
       y -= h
       const gap = h > 2 ? 1 : 0
-      stacks.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${width.toFixed(1)}" height="${(h - gap).toFixed(1)}" fill="${MODEL_COLORS[s]}"/>`)
+      parts.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${width.toFixed(1)}" height="${(h - gap).toFixed(1)}" fill="${MODEL_COLORS[s]}"/>`)
     })
+    // Rounds the whole stack at its top; the clip runs on below the axis, so the foot stays square.
+    stacks.push(
+      `<clipPath id="b${i}"><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${width.toFixed(1)}" height="${(top + tall - y + radius).toFixed(1)}" rx="${radius.toFixed(1)}"/></clipPath><g clip-path="url(#b${i})">${parts.join('')}</g>`,
+    )
     const date = longDate(t, bar.date)
     const lines: TipLine[] = [{ text: isWeekly ? t.weekOf(date) : date, kind: 'm' }]
     const used = bar.parts.flatMap((part, s) => (part.tokens > 0 ? [{ name: series[s]!.name, part }] : []))
