@@ -1,0 +1,5 @@
+{
+  "name": "stats-heatmap",
+  "owner": { "name": "Frexzy5" },
+  "plugins": [{ "name": "stats-heatmap", "source": "./" }]
+}
