@@ -4,5 +4,6 @@
   "description": "Your Claude Code usage in a pane: activity heatmap, tokens, cost at API prices and models",
   "author": { "name": "Frexzy5" },
   "repository": "https://github.com/Frexzy5/claude-heatmap",
+  "license": "MIT",
   "types": "./types/index.d.ts"
 }

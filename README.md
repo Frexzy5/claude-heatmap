@@ -39,13 +39,9 @@ The mod reads the transcripts Claude Code keeps on your computer, in `~/.claude/
 The first scan reads every transcript. After that, only new lines are read. Totals are cached,
 so your history stays when Claude Code deletes old transcripts.
 
-## Development
+## Contributing
 
-```
-claude --plugin-dir .
-claude plugin validate .
-claude plugin test .
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits
 
@@ -53,3 +49,7 @@ The look follows [claude-usage-tile](https://github.com/lettimknow/claude-usage-
 Muidinov, which brings back the usage card of the Claude desktop app as an artifact.
 
 This project is not affiliated with Anthropic.
+
+## License
+
+[MIT](LICENSE)
