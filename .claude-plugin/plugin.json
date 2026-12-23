@@ -1,6 +1,6 @@
 {
   "name": "stats-heatmap",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Your Claude Code usage in a pane: activity heatmap, tokens, cost at API prices and models",
   "author": { "name": "Frexzy5" },
   "repository": "https://github.com/Frexzy5/claude-heatmap",

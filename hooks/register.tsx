@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Stats, StatsRange, StatsTab } from '../types'
-import { MODEL_COLORS, blockHeatmap, heatmap, modelChart } from './drawings'
+import { MODEL_COLORS, blockHeatmap, drawingWidth, heatmap, modelChart } from './drawings'
 import { bookLine, compact, cost, group, stringsFor } from './strings'
 import { rangeStart, streaks, summarize } from './summary'
 import { collect } from './transcripts'
@@ -200,14 +200,16 @@ export const register: Register = on => {
       </Box>
     )
     const book = bookLine(t, sum.total.tokens, today)
-    const chart = tab === 'models' ? modelChart(t, s, from, series) : undefined
+    const width = drawingWidth(e.props.bodyColumns)
+    const chart = tab === 'models' ? modelChart(t, s, from, series, width) : undefined
+    const map = heatmap(t, s, today, from, width)
 
     return (
       <Box flexDirection="column" gap="md">
         {header}
         {tab === 'models' ? (
           <Box flexDirection="column" gap="sm">
-            {chart && <Svg source={chart} isInteractive alt={t.chartAlt} />}
+            {chart && <Svg source={chart.source} height={chart.height} isInteractive alt={t.chartAlt} />}
             {legend}
           </Box>
         ) : (
@@ -224,7 +226,7 @@ export const register: Register = on => {
                 {figure(t.favoriteModel, sum.favorite ?? '–')}
               </Box>
             </Box>
-            <Svg source={heatmap(t, s, today, from)} isInteractive alt={t.heatmapAlt} />
+            <Svg source={map.source} height={map.height} isInteractive alt={t.heatmapAlt} />
             {book && (
               <Text dimColor size="footnote">
                 {book}

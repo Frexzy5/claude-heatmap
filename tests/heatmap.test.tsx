@@ -107,6 +107,22 @@ test('figures, tabs and ranges on every graphical surface', async ($, on) => {
   }
 })
 
+test('the drawings are as wide as the pane, at a height of their own', async ($, on) => {
+  fakeDisk(on, 'english')
+  for (const [bodyColumns, width] of [[60, 480], [130, 1040]] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, bodyColumns } })
+    await ui.press({ key: 'refresh' })
+    for (const tab of ['tab-overview', 'tab-models']) {
+      await ui.press({ key: tab })
+      const drawing = await ui.find({ type: 'Svg' })
+      const { source, height } = drawing!.props as { source: string; height: number }
+      expect(source).toMatch(new RegExp(`viewBox="0 0 ${width} ${height}"`))
+      expect(source).not.toMatch(/NaN|undefined/)
+    }
+    await ui.unmount()
+  }
+})
+
 test('the terminal draws the heatmap in characters', async ($, on) => {
   fakeDisk(on, 'english')
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })

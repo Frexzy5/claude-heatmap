@@ -5,9 +5,16 @@ import type { Strings } from './strings'
 import { amounts } from './summary'
 import type { Amount } from './summary'
 
-const WIDTH = 543
-// Larger than any pane, so that the drawing always fills the pane's width.
-const NATURAL_WIDTH = WIDTH * 3
+/** A drawing and the height to show it at: without one, the desktop app gives it 150 pixels. */
+export type Drawing = { source: string; height: number }
+
+/**
+ * The pixels to draw a pane of so many columns at. A column is a character of
+ * the code font, a little under 8 pixels: a drawing slightly too wide is scaled
+ * down to fill the pane, while one too narrow would leave its sides empty.
+ */
+export const drawingWidth = (columns: number) => Math.max(320, Math.min(1600, columns * 8))
+
 /** An SVG source over 131,072 characters is refused. */
 const MAX_BARS = 120
 
@@ -30,24 +37,26 @@ text{font:12px "DM Sans",system-ui,"Segoe UI",sans-serif}
 .t .m{fill:#6b6964}
 </style>`
 
-const svg = (height: number, body: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${height}" width="${NATURAL_WIDTH}" height="${Math.round((height * NATURAL_WIDTH) / WIDTH)}">${STYLE}${body}</svg>`
+const svg = (width: number, height: number, body: string): Drawing => ({
+  source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${STYLE}${body}</svg>`,
+  height,
+})
 
 type TipLine = { text: string; kind?: 'b' | 'm' }
 
 /** The area that shows a tooltip, and the tooltip above it, below it, or at the top, where there is room. */
-function hotspot(x: number, y: number, w: number, h: number, height: number, lines: TipLine[]) {
-  const width = Math.min(WIDTH, Math.max(...lines.map(l => l.text.length * (l.kind === 'b' ? 7 : 6.4))) + 18)
+function hotspot(x: number, y: number, w: number, h: number, frame: { width: number; height: number }, lines: TipLine[]) {
+  const width = Math.min(frame.width, Math.max(...lines.map(l => l.text.length * (l.kind === 'b' ? 7 : 6.4))) + 18)
   const tall = lines.length * 16 + 10
-  const left = Math.round(Math.min(WIDTH - width - 1, Math.max(1, x + w / 2 - width / 2)))
+  const left = Math.round(Math.min(frame.width - width - 1, Math.max(1, x + w / 2 - width / 2)))
   const above = y - tall - 5
   const below = y + h + 5
-  const top = Math.round(above >= 1 ? above : below + tall < height ? below : 1)
+  const top = Math.round(above >= 1 ? above : below + tall < frame.height ? below : 1)
   const text = lines
     .map((l, i) => `<tspan x="${left + 9}" y="${top + 17 + i * 16}"${l.kind ? ` class="${l.kind}"` : ''}>${escape(l.text)}</tspan>`)
     .join('')
 
-  return `<g class="h"><rect x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="${h}"/><g class="t"><rect x="${left}" y="${top}" width="${Math.round(width)}" height="${tall}" rx="6"/><text>${text}</text></g></g>`
+  return `<g class="h"><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}"/><g class="t"><rect x="${left}" y="${top}" width="${Math.round(width)}" height="${tall}" rx="6"/><text>${text}</text></g></g>`
 }
 
 function longDate(t: Strings, d: Date) {
@@ -63,11 +72,12 @@ function shade(share: number) {
 }
 
 /** One square per day over 26 weeks; days before `from` are faded. */
-export function heatmap(t: Strings, stats: Stats, today: Date, from: string) {
+export function heatmap(t: Strings, stats: Stats, today: Date, from: string, width: number) {
   const weeks = 26
-  const step = 21
-  const size = 18
-  const height = 7 * step - 3
+  const gap = 3
+  const step = (width + gap) / weeks
+  const size = step - gap
+  const height = Math.ceil(7 * step - gap)
   const start = gridStart(today, weeks)
   const cells: { x: number; y: number; date: Date; key: string; total: Amount }[] = []
   for (let i = 0; i < weeks * 7; i++) {
@@ -82,7 +92,7 @@ export function heatmap(t: Strings, stats: Stats, today: Date, from: string) {
   const squares = cells.map(({ x, y, key, total }) => {
     const isActive = total.tokens > 0 || (stats.days[key]?.messages ?? 0) > 0
     const fill = isActive ? `fill="${shade(total.tokens / most)}"` : EMPTY
-    return `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="3" ${fill}${key < from ? ' opacity=".3"' : ''}/>`
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${size.toFixed(1)}" height="${size.toFixed(1)}" rx="${(size / 6).toFixed(1)}" ${fill}${key < from ? ' opacity=".3"' : ''}/>`
   })
   // The tooltips come after every square, so that none is drawn over one.
   const tips = cells.map(({ x, y, date, key, total }) => {
@@ -96,10 +106,10 @@ export function heatmap(t: Strings, stats: Stats, today: Date, from: string) {
         kind: 'm',
       })
     if (lines.length === 1) lines.push({ text: t.noActivity, kind: 'b' })
-    return hotspot(x, y, size, size, height, lines)
+    return hotspot(x, y, size, size, { width, height }, lines)
   })
 
-  return svg(height, squares.join('') + tips.join(''))
+  return svg(width, height, squares.join('') + tips.join(''))
 }
 
 /** A round step that puts about five of them under `most`. */
@@ -111,7 +121,13 @@ function scaleStep(most: number) {
 type Bar = { date: Date; parts: Amount[]; total: Amount }
 
 /** One stacked bar per active day, or per week once there are too many days. */
-export function modelChart(t: Strings, stats: Stats, from: string, series: { name: string; members: string[] }[]) {
+export function modelChart(
+  t: Strings,
+  stats: Stats,
+  from: string,
+  series: { name: string; members: string[] }[],
+  width: number,
+) {
   const add = (sum: Amount, more: Amount) => {
     sum.tokens += more.tokens
     sum.dollars += more.dollars
@@ -139,8 +155,8 @@ export function modelChart(t: Strings, stats: Stats, from: string, series: { nam
   if (bars.length === 0) return undefined
 
   const top = 9
-  const tall = 143
-  const height = 190
+  const tall = Math.round(Math.max(143, Math.min(280, width / 4)))
+  const height = top + tall + 38
   const most = Math.max(...bars.map(b => b.total.tokens))
   const step = scaleStep(most)
   const steps = Math.ceil(most / step)
@@ -153,13 +169,13 @@ export function modelChart(t: Strings, stats: Stats, from: string, series: { nam
   const axis = ticks.map((text, i) => label(left - 8, top + tall - (i / steps) * tall + 4, 'end', text))
 
   // Fewer than seven bars keep the width seven would have.
-  const slot = (WIDTH - left) / bars.length
-  const width = Math.min(slot, (WIDTH - left) / 7) / 1.3
-  const radius = Math.min(3, width / 3)
+  const slot = (width - left) / bars.length
+  const barWidth = Math.min(slot, (width - left) / 7) / 1.3
+  const radius = Math.min(3, barWidth / 3)
   const stacks: string[] = []
   const tips: string[] = []
   bars.forEach((bar, i) => {
-    const x = left + slot * i + (slot - width) / 2
+    const x = left + slot * i + (slot - barWidth) / 2
     let y = top + tall
     const parts: string[] = []
     bar.parts.forEach((part, s) => {
@@ -167,11 +183,11 @@ export function modelChart(t: Strings, stats: Stats, from: string, series: { nam
       if (h < 0.05) return
       y -= h
       const gap = h > 2 ? 1 : 0
-      parts.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${width.toFixed(1)}" height="${(h - gap).toFixed(1)}" fill="${MODEL_COLORS[s]}"/>`)
+      parts.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${(h - gap).toFixed(1)}" fill="${MODEL_COLORS[s]}"/>`)
     })
     // Rounds the whole stack at its top; the clip runs on below the axis, so the foot stays square.
     stacks.push(
-      `<clipPath id="b${i}"><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${width.toFixed(1)}" height="${(top + tall - y + radius).toFixed(1)}" rx="${radius.toFixed(1)}"/></clipPath><g clip-path="url(#b${i})">${parts.join('')}</g>`,
+      `<clipPath id="b${i}"><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${(top + tall - y + radius).toFixed(1)}" rx="${radius.toFixed(1)}"/></clipPath><g clip-path="url(#b${i})">${parts.join('')}</g>`,
     )
     const date = longDate(t, bar.date)
     const lines: TipLine[] = [{ text: isWeekly ? t.weekOf(date) : date, kind: 'm' }]
@@ -180,7 +196,7 @@ export function modelChart(t: Strings, stats: Stats, from: string, series: { nam
       lines.push({ text: `${name}: ${compact(t, part.tokens)} ${cost(t, part.dollars)}` })
     if (used.length > 1)
       lines.push({ text: `${t.total}: ${compact(t, bar.total.tokens)} ${cost(t, bar.total.dollars)}`, kind: 'b' })
-    tips.push(hotspot(left + slot * i, top, slot, tall, height, lines))
+    tips.push(hotspot(left + slot * i, top, slot, tall, { width, height }, lines))
   })
 
   // Up to eight dates, spread evenly, the first and the last bar's among them.
@@ -188,11 +204,11 @@ export function modelChart(t: Strings, stats: Stats, from: string, series: { nam
   const labels = Array.from({ length: dates }, (_, i) => {
     const at = dates === 1 ? 0 : Math.round((i * (bars.length - 1)) / (dates - 1))
     const { date } = bars[at]!
-    const x = Math.min(WIDTH - 20, Math.max(left + 18, left + slot * (at + 0.5)))
+    const x = Math.min(width - 20, Math.max(left + 18, left + slot * (at + 0.5)))
     return label(x, top + tall + 24, 'middle', t.shortDate(date.getDate(), t.months[date.getMonth()] ?? ''))
   })
 
-  return svg(height, axis.join('') + stacks.join('') + labels.join('') + tips.join(''))
+  return svg(width, height, axis.join('') + stacks.join('') + labels.join('') + tips.join(''))
 }
 
 const BLOCKS = ['·', '░', '▒', '▓', '█'] as const
