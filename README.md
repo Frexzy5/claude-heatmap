@@ -39,23 +39,6 @@ The mod reads the transcripts Claude Code keeps on your computer, in `~/.claude/
 The first scan reads every transcript. After that, only new lines are read. Totals are cached,
 so your history stays when Claude Code deletes old transcripts.
 
-## How it counts
-
-- **Tokens** are input, output, cache reads and cache writes, including those of subagents.
-  Each reply counts once, even if a forked session repeats it.
-- **Cost** is what those tokens would cost at
-  [Claude API prices](https://platform.claude.com/docs/en/about-claude/pricing), as of
-  December 2026. It isn't what you pay on a subscription. Models without a listed price count
-  as $0. The prices are in [`hooks/prices.ts`](hooks/prices.ts).
-- **Messages** are the user and assistant entries in your transcripts, tool results included.
-- **Peak hour** is the hour in which most sessions start.
-
-## Language
-
-The pane is in English or German. It follows the `language` setting of Claude Code or, if that
-isn't set, your system's language. To add a language, extend
-[`hooks/strings.ts`](hooks/strings.ts).
-
 ## Development
 
 ```
